@@ -69,10 +69,28 @@ function mergeMediaItemsIntoStore(newPageItems: MediaItem[]) {
   let changed = false
   const newItems = new Map(state.items)
   for (const item of newPageItems) {
-    if (newItems.get(item.id) !== item) {
-      newItems.set(item.id, item)
-      changed = true
+    const existing = newItems.get(item.id)
+    if (existing === item) continue
+    // Apollo hands back a fresh top-level object graph for page 1 on every cache broadcast - including ones
+    // triggered by unrelated writes elsewhere (e.g. trackActivity's watch-progress mutation, which fires every
+    // ~10s and immediately on every pause). Comparing by reference alone (as this used to) meant that broadcast
+    // was treated as "every page-1 scene just changed" even when nothing about them actually had, which forced
+    // every currently-rendered ScenePlayer (keyed off this data) to be torn down and rebuilt - the cause of
+    // playback restarting on its own. Only actually replace an entry (and thus let it propagate downstream) when
+    // its content has genuinely changed.
+    if (existing) {
+      const existingHash = hashObject(existing)
+      const newHash = hashObject(item)
+      if (existingHash === newHash) continue
+      // TEMP DEBUG: this item was judged "changed" - dump both sides flat so we can see exactly what differs
+      // (browser console previews collapse nested objects, JSON.stringify doesn't).
+      console.log(
+        `mergeMediaItemsIntoStore: ${item.id} judged changed`,
+        JSON.stringify({ existingHash, newHash, existing, incoming: item })
+      )
     }
+    newItems.set(item.id, item)
+    changed = true
   }
   if (changed) {
     useMediaItemsAccumulatorStore.setState({ items: newItems })

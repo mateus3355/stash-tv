@@ -764,6 +764,11 @@ const MediaSlide: React.FC<MediaSlideProps> = (props) => {
   const videoJsControlBarElm = videojsPlayerRef.current?.getChild('ControlBar')?.el();
   const videoJsProgressControlElm = videojsPlayerRef.current?.getChild('ControlBar')?.getChild('ProgressControl')?.el();
 
+  const myhashObject = useCallback((obj: any) => {
+    console.log("hashObject called", obj);
+    return hashObject(obj)
+  }, [])
+
   return (
     <MediaItemStateContextProvider
       initialValues={{
@@ -796,7 +801,7 @@ const MediaSlide: React.FC<MediaSlideProps> = (props) => {
           {!loadingDeferred && <ScenePlayer
             id={`scene-player-${props.mediaItem.id}`}
             // Force remount when scene streams change to ensure videojs reloads the source
-            key={JSON.stringify([scene.id, hashObject(scene.sceneStreams)])}
+            key={JSON.stringify([scene.id, myhashObject(scene.sceneStreams)])}
             onTimeUpdate={handleOnTimeUpdate}
             mediaItem={props.mediaItem}
             scene={scene}
