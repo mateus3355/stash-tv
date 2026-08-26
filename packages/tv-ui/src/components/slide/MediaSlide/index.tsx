@@ -43,6 +43,18 @@ import { useGlobalState } from "../../../store/globalState";
 import { useMediaItemTags } from "../../../hooks/useMediaItemTags";
 import { EditTagsContents } from "../../EditTagsContents";
 import { Modal } from "../../containers/Modal";
+import { useSceneStreamSelection } from "../../../hooks/useSceneStreamSelection";
+import { useSyncPlayerWithPreferredStream } from "../../../hooks/useSyncPlayerWithPreferredStream";
+import {
+  isDirectStream,
+  ORIGINAL_RESOLUTION_LABEL,
+} from "../../ScenePlayer/video.js/source-selector-access";
+
+const myhashObject = (obj: any) => {
+  const hash = hashObject(obj, { algorithm: "md5" });
+  console.log(`hashObject: ${hash}`, obj);
+  return hash;
+}; 
 
 videojs.registerPlugin('styledBigPlayButton', styledBigPlayButton);
 
@@ -54,6 +66,7 @@ export interface MediaSlideProps {
   changeItemHandler: ((newIndex: number | ((currentIndex: number) => number), scrollOptions?: ScrollToIndexOptions) => void);
   removeMediaItem: (id: string) => void;
   isCurrentVideo: boolean;
+  currentIndex: number;
   index: number;
   style?: React.CSSProperties | undefined;
   className?: string;
@@ -110,29 +123,6 @@ const MediaSlide: React.FC<MediaSlideProps> = (props) => {
   }, [isCurrentVideo, props.mediaItem.id])
 
   const scene = props.mediaItem.entityType === "scene" ? props.mediaItem.entity : props.mediaItem.entity.scene;
-
-  // Apollo re-broadcasts a scene (including sceneStreams) to every component watching it whenever any field on
-  // that Scene entity is written in the cache - notably every 10s from the trackActivity plugin's watch-progress
-  // mutation below. Stream URLs commonly carry a per-request auth token/signature in their query string, so a
-  // plain hash of sceneStreams would come out different on every one of those broadcasts even though the
-  // underlying files haven't changed, forcing ScenePlayer's key (below) to change and the player to be torn down
-  // and rebuilt - which is what was causing playback to restart from the beginning every ~10 seconds. We hash
-  // only each stream's origin + pathname plus its label/mime type, which is what actually identifies "which
-  // stream is this" - so a genuine stream change (e.g. transcode options changing) still forces a remount, but
-  // auth token churn on an unchanged stream no longer does.
-  const stableSceneStreamsKey = useMemo(
-    () => hashObject(scene.sceneStreams.map(stream => {
-      let path = stream.url;
-      try {
-        const url = new URL(stream.url, window.location.origin);
-        path = url.origin + url.pathname;
-      } catch {
-        // Leave path as the raw url if it isn't a parseable absolute/relative URL for some reason
-      }
-      return { path, mime_type: stream.mime_type, label: stream.label };
-    })),
-    [scene.sceneStreams]
-  );
 
   const getMediaItemDuration = () => props.mediaItem.entityType === "marker" ? props.mediaItem.entity.duration : props.mediaItem.entity.files[0]?.duration;
 
@@ -633,6 +623,16 @@ const MediaSlide: React.FC<MediaSlideProps> = (props) => {
   const { tags: mediaItemTags, primaryTag: mediaItemPrimaryTag, setTags: setMediaItemTags } = useMediaItemTags(props.mediaItem);
   const [showTagEditor, setShowTagEditor] = useState(false);
 
+  const { selectedStream } = useSceneStreamSelection({
+    playerRef: videojsPlayerRef,
+  });
+  useSyncPlayerWithPreferredStream({
+    playerRef: videojsPlayerRef,
+    // Only apply stream preference to current and upcoming loaded slides or hasn't loaded yet so we keep buffered data
+    // on previous slides.
+    enabled: () => props.index >= props.currentIndex || videojsPlayerRef.current?.readyState() === 0,
+  })
+
   useEffect(() => {
     if (!isCurrentVideo) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -819,7 +819,7 @@ const MediaSlide: React.FC<MediaSlideProps> = (props) => {
           {!loadingDeferred && <ScenePlayer
             id={`scene-player-${props.mediaItem.id}`}
             // Force remount when scene streams change to ensure videojs reloads the source
-            key={JSON.stringify([scene.id, stableSceneStreamsKey])}
+            key={JSON.stringify([scene.id, myhashObject(scene.sceneStreams)])}
             onTimeUpdate={handleOnTimeUpdate}
             mediaItem={props.mediaItem}
             scene={scene}
@@ -871,6 +871,12 @@ const MediaSlide: React.FC<MediaSlideProps> = (props) => {
               </div>
                 <div className="vjs-custom-control-spacer vjs-spacer">&nbsp;</div>
                 <div className="right-controls">
+                {selectedStream && !isDirectStream(selectedStream) && (
+                  <div className="vjs-control current-stream-indicator">
+                    {selectedStream.resolutionName !== ORIGINAL_RESOLUTION_LABEL && `${selectedStream.resolutionName} `}
+                    {selectedStream.format}
+                  </div>
+                )}
                 {gamepadConnectedAt && !gamepadConnectedAWhileAgo && (
                   <FontAwesomeIcon icon={faGamepad} className="vjs-control gamepad-connected-indicator" />
                 )}
