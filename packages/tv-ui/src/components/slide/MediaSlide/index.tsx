@@ -44,6 +44,13 @@ import { useMediaItemTags } from "../../../hooks/useMediaItemTags";
 import { EditTagsContents } from "../../EditTagsContents";
 import { Modal } from "../../containers/Modal";
 
+
+const myhashObject = (obj: any) => {
+  const hash = hashObject(obj);
+  console.log(`hashObject: ${hash}`, obj);
+  return hash;
+}; 
+
 videojs.registerPlugin('styledBigPlayButton', styledBigPlayButton);
 
 // Max length of video for which we disable scroll animation when seeking to next/previous video
@@ -796,7 +803,7 @@ const MediaSlide: React.FC<MediaSlideProps> = (props) => {
           {!loadingDeferred && <ScenePlayer
             id={`scene-player-${props.mediaItem.id}`}
             // Force remount when scene streams change to ensure videojs reloads the source
-            key={JSON.stringify([scene.id, hashObject(scene.sceneStreams)])}
+            key={JSON.stringify([scene.id, myhashObject(scene.sceneStreams)])}
             onTimeUpdate={handleOnTimeUpdate}
             mediaItem={props.mediaItem}
             scene={scene}
